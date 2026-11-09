@@ -66,6 +66,30 @@ class TimerCalcTest {
     }
 
     @Test
+    fun currentSideMillis_running_grows_andResetsOnSwitch() {
+        // 进行中随 now 增长
+        assertEquals(7 * min, TimerCalc.currentSideMillis(state(), t0 + 7 * min))
+        // 换边后重起表：右段从换边时刻起算（单边封顶按「当前侧本段」判）
+        val switched = TimerCalc.switchSide(state(), t0 + 10 * min)
+        assertEquals(3 * min, TimerCalc.currentSideMillis(switched, t0 + 13 * min))
+        // 恰好满 15 分钟：达到阈值，看门狗应触发
+        assertEquals(
+            TimerCalc.NURSING_SIDE_CAP_MS,
+            TimerCalc.currentSideMillis(state(), t0 + TimerCalc.NURSING_SIDE_CAP_MS),
+        )
+    }
+
+    @Test
+    fun currentSideMillis_paused_frozenAtPausePoint() {
+        // 5 分钟时暂停：之后无论过多久，本段冻结在 5 分钟（暂停不喂不触发自动停）
+        val paused = TimerCalc.togglePause(state(), t0 + 5 * min)
+        assertEquals(5 * min, TimerCalc.currentSideMillis(paused, t0 + 40 * min))
+        // 恢复后剔除暂停区间继续走
+        val resumed = TimerCalc.togglePause(paused, t0 + 15 * min)   // 暂停 10 分钟
+        assertEquals(8 * min, TimerCalc.currentSideMillis(resumed, t0 + 18 * min))
+    }
+
+    @Test
     fun stateJson_roundtrip() {
         val st = TimerCalc.switchSide(
             TimerCalc.togglePause(state(), t0 + min).let { TimerCalc.togglePause(it, t0 + 2 * min) },

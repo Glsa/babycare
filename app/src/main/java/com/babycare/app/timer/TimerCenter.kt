@@ -85,11 +85,11 @@ class TimerCenter(
         refreshService()
     }
 
-    /** 结束：累计左右分钟 → feed_nursing 记录（occurredAt = startAt），清暂态 */
-    suspend fun stopNursing() {
+    /** 结束：累计左右分钟 → feed_nursing 记录（occurredAt = startAt），清暂态；note 自动停时带说明 */
+    suspend fun stopNursing(note: String = "") {
         val st = nursingTimer() ?: return
         val babyId = activeBabyId() ?: return
-        val payload = TimerCalc.finalizePayload(st, now(), note = "")
+        val payload = TimerCalc.finalizePayload(st, now(), note = note)
         repo.writeNursingTimer(null)
         repo.add(RecordTypes.FEED_NURSING, payload, st.startAt, babyId)
         refreshService()

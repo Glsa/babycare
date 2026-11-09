@@ -52,3 +52,16 @@ AndroidManifest.xml                              # FGS specialUse + POST_NOTIFIC
 1. **0005 · 日历页**（月视图 + 日详情回看）
 2. widget 三款直接读 Room/meta 同一状态源（Glance，分钟级刷新）
 3. 深夜态（帧 09）：睡眠卡置顶已有，差时间轴「今晚记录」过滤
+
+## 增量 · 亲喂单边自动停（2026-10-22 回填）
+
+用户需求：亲喂容易忘记停，单边默认最长 15 分钟自动结束。
+
+| 落点 | 内容 |
+| --- | --- |
+| `domain/TimerCalc.kt` | `NURSING_SIDE_CAP_MS = 15min`；`currentSideMillis()` 当前侧本段时长（暂停冻结在 pausedAt，不含暂停区间） |
+| `timer/TimerService.kt` | 看门狗协程：亲喂期间每 10s 轮询 meta，本段满 15 分钟 → `stopNursing(note="单边满 15 分钟自动停止")` 自动落记录；通知文案加「满 15 分自动停」提示 |
+| `timer/TimerCenter.kt` | `stopNursing(note)` 加可选参数，自动停的记录备注带说明 |
+| 测试 | `TimerCalcTest` +2：进行中随走时增长·换边重起表·恰好满 15 分达阈值；暂停冻结在暂停时刻·恢复后剔除暂停区间 |
+
+语义要点：按「当前侧本段」判（换边重起表，左右各 15 分钟额度）；暂停不喂不计时、恢复后继续判；进程被杀由 START_STICKY 重建 `syncNotification` 重排看门狗。总单测 152 全绿。

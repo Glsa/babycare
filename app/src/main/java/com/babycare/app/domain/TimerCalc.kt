@@ -9,6 +9,15 @@ import com.babycare.app.data.model.NursingTimerState
  */
 object TimerCalc {
 
+    /** 亲喂单边最长计时（默认 15 分钟自动停，换边重起表；防忘记看娃喂超时） */
+    const val NURSING_SIDE_CAP_MS = 15 * 60_000L
+
+    /** 当前侧本段已计时长（暂停冻结在暂停时刻，不含暂停区间）——自动停止判定用 */
+    fun currentSideMillis(st: NursingTimerState, now: Long): Long {
+        val end = st.pausedAt ?: now
+        return (end - st.sideStartAt).coerceAtLeast(0)
+    }
+
     /** 把当前段累计进对应侧（暂停中不累计）；跨段时刻（换边/结束）调用 */
     fun accumulate(st: NursingTimerState, now: Long): NursingTimerState {
         if (st.pausedAt != null) return st

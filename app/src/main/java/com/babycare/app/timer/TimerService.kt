@@ -16,10 +16,12 @@ import com.babycare.app.data.model.NursingTimerState
 import com.babycare.app.data.model.SleepPayload
 import com.babycare.app.data.model.decodePayloadOrNull
 import com.babycare.app.domain.TimeKit
+import com.babycare.app.domain.TimerCalc
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -33,6 +35,7 @@ class TimerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val zone: ZoneId by lazy { ZoneId.systemDefault() }
     private lateinit var center: TimerCenter
+    private var nursingWatchdog: kotlinx.coroutines.Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -67,6 +70,7 @@ class TimerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        nursingWatchdog?.cancel()
         scope.cancel()
         super.onDestroy()
     }
@@ -82,6 +86,26 @@ class TimerService : Service() {
             return
         }
         startForeground(NOTIF_ID, buildNotification(sleep, nursing))
+        scheduleNursingWatchdog(nursing)
+    }
+
+    /**
+     * 亲喂看门狗（0004 增量·单边自动停）：当前侧计满 15 分钟自动结束并落记录。
+     * 服务常驻于亲喂期间，10 秒轮询 meta 即可；进程被杀由 START_STICKY 重建后重排。
+     */
+    private fun scheduleNursingWatchdog(nursing: NursingTimerState?) {
+        nursingWatchdog?.cancel()
+        if (nursing == null) return
+        nursingWatchdog = scope.launch {
+            while (true) {
+                delay(10_000)
+                val st = center.nursingTimer() ?: break
+                if (TimerCalc.currentSideMillis(st, System.currentTimeMillis()) >= TimerCalc.NURSING_SIDE_CAP_MS) {
+                    center.stopNursing(note = "单边满 ${TimerCalc.NURSING_SIDE_CAP_MS / 60_000} 分钟自动停止")
+                    break
+                }
+            }
+        }
     }
 
     private fun buildNotification(sleep: RecordEntity?, nursing: NursingTimerState?): Notification {
@@ -91,7 +115,7 @@ class TimerService : Service() {
             nursing?.let {
                 val side = if (it.activeSide == NursingTimerState.SIDE_LEFT) "左侧" else "右侧"
                 val paused = if (it.pausedAt != null) "（暂停中）" else ""
-                add("🤱 亲喂 · $side$paused")
+                add("🤱 亲喂 · $side$paused · 满 ${TimerCalc.NURSING_SIDE_CAP_MS / 60_000} 分自动停")
             }
         }
         val earliest = minOf(

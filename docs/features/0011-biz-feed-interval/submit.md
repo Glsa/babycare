@@ -49,3 +49,13 @@
 | 测试 | `widget/WgTest.kt`（3 个：无记录/倒计时/超时） |
 
 没喂过奶不占行；睡眠计时款不加（用户看的是大按钮场景）。刷新最旧 5 分钟，Doze 下允许拖后。
+
+## 增量 · 亮屏即刷（2026-10-22 回填）
+
+用户反馈「widget 距下次多久不会刷新」。结论：兜底闹钟 `setRepeating(RTC)` 是非唤醒闹钟，灭屏 Doze 里被系统推迟到维护窗口，亮屏那一刻没人触发刷新——拿起手机看到的还是旧倒计时，最长能旧一个闹钟周期（喂奶档 5 分钟、空闲档 30 分钟）。
+
+| 落点 | 内容 |
+| --- | --- |
+| `widget/WidgetRefresher.kt` | `start()` 动态注册 `ACTION_SCREEN_ON` + `ACTION_USER_PRESENT` 广播 → `refreshOnce()`；`ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)`（targetSdk 34+ 要求 flag；SCREEN_ON 自 API 26 起禁止 manifest 注册，只能动态） |
+
+刷新节奏全貌：App 内变更即时刷 / 亮屏·解锁即刷 / 兜底闹钟（睡眠 60s、有倒计时 5min、空闲 30min，Doze 允许拖后）。跨进程写入（另一台手机云同步拉下来的记录）由 sync 落库触发 repo.changes，同样即时刷。
